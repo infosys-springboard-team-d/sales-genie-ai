@@ -4,9 +4,14 @@ import json
 import os
 from typing import Protocol
 
-import requests
 from pydantic import BaseModel, ConfigDict, Field
 
+from api.model_provider import (
+    ChatProviderConfig,
+    ProviderCallError,
+    request_structured_chat,
+)
+from api.enrichment import get_lead_firmographics
 from db.models import Lead
 
 
@@ -45,20 +50,38 @@ class ProviderConfigurationError(Exception):
     pass
 
 
-class AnalysisProviderError(Exception):
+class AnalysisProviderError(ProviderCallError):
     pass
 
 
-class OllamaAnalysisProvider:
+class ConfiguredAnalysisProvider:
     def __init__(
         self,
         base_url: str,
         model: str,
         timeout_seconds: float = 180,
+        *,
+        provider_config: ChatProviderConfig | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout_seconds = timeout_seconds
+        self.provider_config = provider_config or ChatProviderConfig(
+            name="ollama",
+            base_url=self.base_url,
+            model=model,
+            timeout_seconds=timeout_seconds,
+        )
+        self.provider_name = self.provider_config.display_name
+
+    @classmethod
+    def from_config(cls, config: ChatProviderConfig) -> ConfiguredAnalysisProvider:
+        return cls(
+            base_url=config.base_url,
+            model=config.model,
+            timeout_seconds=config.timeout_seconds,
+            provider_config=config,
+        )
 
     @classmethod
     def from_environment(cls) -> OllamaAnalysisProvider:
@@ -99,49 +122,34 @@ class OllamaAnalysisProvider:
         )
 
         try:
-            response = requests.post(
-                f"{self.base_url}/api/chat",
-                json={
-                    "model": self.model,
-                    "stream": False,
-                    "format": AnalysisContent.model_json_schema(),
-                    "options": {
-                        "temperature": 0.4,
-                        "top_p": 0.9,
-                        "repeat_penalty": 1.05,
-                        "num_predict": 900,
-                    },
-                    "messages": [
-                        {
-                            "role": "system",
-                            "content": system_prompt,
-                        },
-                        {"role": "user", "content": json.dumps(lead_context)},
-                    ],
+            content = request_structured_chat(
+                self.provider_config,
+                [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": json.dumps(lead_context)},
+                ],
+                AnalysisContent.model_json_schema(),
+                {
+                    "temperature": 0.4,
+                    "top_p": 0.9,
+                    "repeat_penalty": 1.05,
+                    "num_predict": 900,
                 },
-                timeout=self.timeout_seconds,
             )
-            response.raise_for_status()
-            body = response.json()
-        except requests.RequestException as error:
-            raise AnalysisProviderError(
-                "Could not reach Ollama. Start Ollama and confirm the configured "
-                "model is installed."
-            ) from error
-        except ValueError as error:
-            raise AnalysisProviderError(
-                "Ollama returned an invalid response."
-            ) from error
-
-        message = body.get("message") if isinstance(body, dict) else None
-        content = message.get("content") if isinstance(message, dict) else None
-        if not isinstance(content, str) or not content.strip():
-            raise AnalysisProviderError(
-                "Ollama returned an empty analysis. Check that the model is available."
-            )
+        except ProviderCallError as error:
+            if self.provider_config.name == "ollama" and str(error) == "Could not reach Ollama.":
+                raise AnalysisProviderError(
+                    "Could not reach Ollama. Start Ollama and confirm the configured "
+                    "model is installed."
+                ) from error
+            raise AnalysisProviderError(str(error)) from error
         try:
             return AnalysisContent.model_validate_json(content)
         except ValueError as error:
             raise AnalysisProviderError(
-                "Ollama returned analysis in an unexpected format."
+                f"{self.provider_config.display_name} returned analysis in an unexpected format."
             ) from error
+
+
+class OllamaAnalysisProvider(ConfiguredAnalysisProvider):
+    pass

@@ -97,8 +97,9 @@ do not expose it publicly or use real prospect data.
 
 - Python 3.10 or newer
 - Git
-- Ollama with schema-constrained structured-output support for local company
-  analysis, outreach, and conversation summarization (no hosted AI API key required)
+- Ollama with structured-output support as the local default for company
+  analysis, outreach, and conversation summarization; Google AI and xAI are
+  optional hosted providers configured through `AI_PROVIDER_ORDER`
 - Docker Engine/Desktop with Compose to run the full containerized stack or PostgreSQL
 
 ## Run locally on Windows
@@ -119,6 +120,11 @@ Edit the ignored local `.env` file and set:
 DATABASE_URL=sqlite:///./salesgenie.db
 OLLAMA_BASE_URL=http://127.0.0.1:11434
 OLLAMA_MODEL=llama3.2:latest
+AI_PROVIDER_ORDER=google,xai,ollama
+GOOGLE_API_KEY=
+GOOGLE_AI_MODEL=gemini-4-hydrogen
+XAI_API_KEY=
+XAI_MODEL=grok-4.7
 API_BASE_URL=http://127.0.0.1:8000
 # Optional CRM credentials and status mappings are listed in .env.example.
 ```
@@ -129,8 +135,15 @@ Install and start Ollama for Windows, then download the configured local model:
 ollama pull llama3.2:latest
 ```
 
-Ollama serves its local API on `http://127.0.0.1:11434` by default. No AI API key
-is needed. Apply the migration and load synthetic sample leads:
+Ollama serves its local API on `http://127.0.0.1:11434` by default. The
+application defaults to Ollama-only; `AI_PROVIDER_ORDER` opts into providers
+in the listed fallback order. With the example chain, add `GOOGLE_API_KEY`
+and/or `XAI_API_KEY` to enable hosted providers. Missing keys are skipped with
+a warning, and Ollama remains the local fallback. Set
+`AI_PROVIDER_ORDER=ollama` for local-only use. Hosted providers receive the
+lead details or transcript used in the request, so only configure them when
+that data may be sent to those services. Keep real API keys in the ignored
+local `.env`, never in Git. Apply the migration and load synthetic sample leads:
 
 ```powershell
 python -m alembic upgrade head
@@ -246,7 +259,7 @@ This SRS records the agreed project scope and provides a basis for API design, i
 - **User interface:** Streamlit dashboard.
 - **API:** Python FastAPI service with Pydantic request/response validation.
 - **Persistence:** SQLAlchemy ORM and Alembic migrations; SQLite for local development and PostgreSQL for production, following the selected training-guide baseline.
-- **AI service:** Local Ollama API, with the model selected through configuration (`OLLAMA_MODEL`, default `llama3.2:latest`). No hosted AI API key is required.
+- **AI service:** Local Ollama API by default (`OLLAMA_MODEL`, default `llama3.2:latest`); `AI_PROVIDER_ORDER` optionally enables Google AI and xAI as ordered hosted fallbacks.
 
 The application must not be exposed to the public internet with real contact data until authentication, authorization, deployment security, and operational controls are implemented.
 
@@ -659,7 +672,7 @@ Response: `201 Created`.
 
 The analysis must be persisted and linked to the requested lead. `qualification.score` is an integer from 0 to 100. Milestone 1 uses an explainable completeness/analysis-signal heuristic; the rationale and factor contributions are returned and persisted. This is not a predicted conversion probability. The requester reports team approval of the 20-case synthetic evaluation set and rubric, 20/20 manageable Ollama flows, and a human accuracy score of 20/20 (100%, meeting the >=95% target). Reviewer identity and per-case review notes were not supplied; see [Milestone 1 test report](#milestone-1-test-report) for evidence qualifications.
 
-Errors: `404` unknown lead; `422` invalid request; `502` local AI provider unavailable or invalid response; `503` missing provider configuration or database unavailability. Provider failures must be explicit and must not create a success-shaped analysis record. The API uses the local Ollama server at `OLLAMA_BASE_URL` and the model configured by `OLLAMA_MODEL` (default `llama3.2:latest`); no hosted AI API key is required.
+Errors: `404` unknown lead; `422` invalid request; `502` configured AI providers unavailable or returned invalid output; `503` missing provider configuration or database unavailability. Provider failures must be explicit and must not create a success-shaped analysis record. The default configuration uses the local Ollama server at `OLLAMA_BASE_URL` and model `OLLAMA_MODEL` (`llama3.2:latest` by default). Set `AI_PROVIDER_ORDER` to opt into Google AI and/or xAI before Ollama fallback.
 
 #### 3.8 Retrieve the latest saved analysis
 
@@ -905,7 +918,7 @@ Use database migrations for schema changes. The precise JSON/list storage repres
 - Python 3.10 or newer (training-guide minimum); Python 3.11 is used by CI. This workspace was verified with Python 3.13.5.
 - Git.
 - Docker Engine/Desktop with Compose for the full containerized stack or local PostgreSQL.
-- Ollama for local company analysis, outreach, and conversation summaries; no hosted AI API key is required.
+- Local Ollama for company analysis, outreach, and conversation summaries, with optional Google AI and xAI fallbacks controlled by `AI_PROVIDER_ORDER`.
 
 ### 2. Repository and branch workflow
 
@@ -964,13 +977,22 @@ The checked-in `.env.example` contains local-safe placeholders:
 DATABASE_URL=sqlite:///./salesgenie.db
 OLLAMA_BASE_URL=http://127.0.0.1:11434
 OLLAMA_MODEL=llama3.2:latest
+AI_PROVIDER_ORDER=google,xai,ollama
+GOOGLE_API_KEY=
+GOOGLE_AI_MODEL=gemini-4-hydrogen
+XAI_API_KEY=
+XAI_MODEL=grok-4.7
 API_BASE_URL=http://127.0.0.1:8000
 ```
 
-Optional Salesforce/HubSpot credentials and organization-specific status and
-deal-stage mappings are listed in `.env.example`. Copy the placeholders into
-the ignored local `.env`, then configure valid credentials and mappings only
-for an approved local or test account. Never place tokens in source control.
+`AI_PROVIDER_ORDER` is a fallback chain. The code defaults to Ollama only if
+the variable is absent; the example opts into Google AI, xAI/Grok, then Ollama.
+Hosted providers are skipped with a warning when their API keys are blank.
+Requests can send lead details or transcripts to configured hosted providers,
+so opt in only when that data may be sent to them. Optional Salesforce/HubSpot
+credentials and organization-specific status and deal-stage mappings are also
+listed in `.env.example`. Keep populated credentials in the ignored local
+`.env`, never in source control.
 
 Install and start Ollama for Windows, then download the configured model:
 
@@ -1022,10 +1044,12 @@ estimate, not a calibrated conversion probability. The workbook's 85% scoring
 accuracy target remains unverified until the team supplies a labeled test set
 and rubric; see [Milestone 2 test report](#milestone-2-test-report).
 
-Analysis requests use the local Ollama server and configured model; no hosted
-AI API key is required. If Ollama is unavailable or returns an invalid result,
-the API returns an explicit error and does not create a success-shaped analysis
-record. Automated flow tests inject a deterministic test-only provider.
+Analysis, outreach, and conversation-summary requests use the providers
+configured by `AI_PROVIDER_ORDER`. With no setting, the app continues to use
+Ollama only. If a provider is unavailable or returns invalid structured output,
+the next configured provider is tried; if all fail, the API returns an explicit
+error and does not save a result. Automated flow tests inject deterministic
+test-only providers.
 
 Conversation summaries use this same local Ollama model. The transcript is
 processed for the request but is not persisted; the summary, key points, action

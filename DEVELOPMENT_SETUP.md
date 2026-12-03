@@ -4,7 +4,7 @@
 
 **Prepared:** 3 November 2026
 
-**Selected baseline:** Python + FastAPI + Streamlit + SQLAlchemy + Alembic; SQLite for local development, PostgreSQL for production; local Ollama for AI analysis
+**Selected baseline:** Python + FastAPI + Streamlit + SQLAlchemy + Alembic; SQLite for local development, PostgreSQL for production; local Ollama by default, with opt-in Google AI and xAI fallbacks
 
 > The GitHub repository contains the Milestone 1 baseline on `main`. Milestone 2 changes are developed on a separate feature branch. The requester confirms that team members approved the SRS/API contract; individual approval references are not included here.
 
@@ -13,7 +13,8 @@
 - Python 3.10 or newer (training-guide minimum); Python 3.11 is used by CI. This workspace was verified with Python 3.13.5.
 - Git.
 - Docker Engine/Desktop with Compose for the full containerized stack or local PostgreSQL.
-- Ollama for local company analysis; no hosted AI API key is required.
+- Ollama for local company analysis; Google AI and xAI are optional hosted
+  providers controlled by `AI_PROVIDER_ORDER`.
 
 ## 2. Repository and branch workflow
 
@@ -72,8 +73,20 @@ The checked-in `.env.example` contains local-safe placeholders:
 DATABASE_URL=sqlite:///./salesgenie.db
 OLLAMA_BASE_URL=http://127.0.0.1:11434
 OLLAMA_MODEL=llama3.2:latest
+AI_PROVIDER_ORDER=google,xai,ollama
+GOOGLE_API_KEY=
+GOOGLE_AI_MODEL=gemini-4-hydrogen
+XAI_API_KEY=
+XAI_MODEL=grok-4.7
 API_BASE_URL=http://127.0.0.1:8000
 ```
+
+The provider order is a fallback chain. Providers with missing API keys are
+skipped with a warning; Ollama remains the final local fallback. Set
+`AI_PROVIDER_ORDER=ollama` for local-only use, or remove the setting to retain
+the code's Ollama-only default. Hosted providers receive the lead details or
+transcript used in the request, so add their keys only when that data may be
+sent to those services. Keep real keys in the ignored `.env`, never in Git.
 
 Install and start Ollama for Windows, then download the configured model:
 
@@ -125,10 +138,12 @@ estimate, not a calibrated conversion probability. The workbook's 85% scoring
 accuracy target remains unverified until the team supplies a labeled test set
 and rubric; see [MILESTONE_2_TEST_REPORT.md](./MILESTONE_2_TEST_REPORT.md).
 
-Analysis requests use the local Ollama server and configured model; no hosted
-AI API key is required. If Ollama is unavailable or returns an invalid result,
-the API returns an explicit error and does not create a success-shaped analysis
-record. Automated flow tests inject a deterministic test-only provider.
+AI analysis, outreach, and conversation summaries use the providers selected by
+`AI_PROVIDER_ORDER`. With no setting, the app continues to use Ollama only.
+When a provider is unavailable or returns invalid structured output, the next
+configured provider is tried. If all providers fail, the API returns an
+explicit error and does not save a result. Automated flow tests inject
+deterministic test-only providers.
 
 ## 6. Database and Docker Compose
 

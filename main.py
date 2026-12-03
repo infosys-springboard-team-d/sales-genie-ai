@@ -12,11 +12,12 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
-from api.analysis import AnalysisProvider, OllamaAnalysisProvider
-from api.conversations import ConversationProvider, OllamaConversationProvider
+from api.ai_provider_factory import build_ai_provider_cascades
+from api.analysis import AnalysisProvider
+from api.conversations import ConversationProvider
 from api.crm import CrmSyncProvider, HubSpotCrmProvider, SalesforceCrmProvider
 from api.deps import ApiError
-from api.outreach import OllamaOutreachProvider, OutreachProvider
+from api.outreach import OutreachProvider
 from api.routes.analytics import router as analytics_router
 from api.routes.conversations import router as conversations_router
 from api.routes.crm import router as crm_router
@@ -60,13 +61,33 @@ def create_app(
     )
     app.state.session_factory = session_factory
     app.state.engine = database_engine
-    app.state.analysis_provider = analysis_provider or OllamaAnalysisProvider.from_environment()
-    app.state.outreach_provider = outreach_provider or OllamaOutreachProvider.from_environment()
-    app.state.conversation_provider = (
-        conversation_provider
-        if conversation_provider is not None
-        else OllamaConversationProvider.from_environment()
-    )
+    if (
+        analysis_provider is not None
+        and outreach_provider is not None
+        and conversation_provider is not None
+    ):
+        app.state.analysis_provider = analysis_provider
+        app.state.outreach_provider = outreach_provider
+        app.state.conversation_provider = conversation_provider
+    else:
+        default_analysis_provider, default_outreach_provider, default_conversation_provider = (
+            build_ai_provider_cascades()
+        )
+        app.state.analysis_provider = (
+            analysis_provider
+            if analysis_provider is not None
+            else default_analysis_provider
+        )
+        app.state.outreach_provider = (
+            outreach_provider
+            if outreach_provider is not None
+            else default_outreach_provider
+        )
+        app.state.conversation_provider = (
+            conversation_provider
+            if conversation_provider is not None
+            else default_conversation_provider
+        )
     app.state.crm_providers = (
         crm_providers
         if crm_providers is not None

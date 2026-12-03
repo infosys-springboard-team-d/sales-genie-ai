@@ -4,9 +4,13 @@ import json
 import os
 from typing import Protocol
 
-import requests
 from pydantic import BaseModel, ConfigDict, Field
 
+from api.model_provider import (
+    ChatProviderConfig,
+    ProviderCallError,
+    request_structured_chat,
+)
 from api.enrichment import get_lead_firmographics
 from api.schemas import OutreachGenerationRequest
 from db.models import Lead
@@ -40,20 +44,38 @@ class OutreachProviderConfigurationError(Exception):
     pass
 
 
-class OutreachProviderError(Exception):
+class OutreachProviderError(ProviderCallError):
     pass
 
 
-class OllamaOutreachProvider:
+class ConfiguredOutreachProvider:
     def __init__(
         self,
         base_url: str,
         model: str,
         timeout_seconds: float = 180,
+        *,
+        provider_config: ChatProviderConfig | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout_seconds = timeout_seconds
+        self.provider_config = provider_config or ChatProviderConfig(
+            name="ollama",
+            base_url=self.base_url,
+            model=model,
+            timeout_seconds=timeout_seconds,
+        )
+        self.provider_name = self.provider_config.display_name
+
+    @classmethod
+    def from_config(cls, config: ChatProviderConfig) -> ConfiguredOutreachProvider:
+        return cls(
+            base_url=config.base_url,
+            model=config.model,
+            timeout_seconds=config.timeout_seconds,
+            provider_config=config,
+        )
 
     @classmethod
     def from_environment(cls) -> OllamaOutreachProvider:
@@ -164,52 +186,37 @@ class OllamaOutreachProvider:
                 "and must not imply it has been sent. Return only JSON matching the supplied schema."
             )
         try:
-            response = requests.post(
-                f"{self.base_url}/api/chat",
-                json={
-                    "model": self.model,
-                    "stream": False,
-                    "format": response_schema,
-                    "options": {
-                        "temperature": 0.25,
-                        "top_p": 0.9,
-                        "repeat_penalty": 1.05,
-                        "num_predict": 900,
-                    },
-                    "messages": [
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": json.dumps(supplied_context)},
-                    ],
+            content = request_structured_chat(
+                self.provider_config,
+                [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": json.dumps(supplied_context)},
+                ],
+                response_schema,
+                {
+                    "temperature": 0.25,
+                    "top_p": 0.9,
+                    "repeat_penalty": 1.05,
+                    "num_predict": 900,
                 },
-                timeout=self.timeout_seconds,
             )
-            response.raise_for_status()
-            payload = response.json()
-        except requests.RequestException as error:
-            raise OutreachProviderError(
-                "Could not reach Ollama. Start Ollama and confirm the configured "
-                "model is installed."
-            ) from error
-        except ValueError as error:
-            raise OutreachProviderError(
-                "Ollama returned an invalid outreach response."
-            ) from error
-
-        message = payload.get("message") if isinstance(payload, dict) else None
-        content = message.get("content") if isinstance(message, dict) else None
-        if not isinstance(content, str) or not content.strip():
-            raise OutreachProviderError(
-                "Ollama returned an empty outreach draft. Check that the model is available."
-            )
+        except ProviderCallError as error:
+            if self.provider_config.name == "ollama" and str(error) == "Could not reach Ollama.":
+                raise OutreachProviderError(
+                    "Could not reach Ollama. Start Ollama and confirm the configured "
+                    "model is installed."
+                ) from error
+            raise OutreachProviderError(str(error)) from error
         try:
             result = OutreachContent.model_validate_json(content)
         except ValueError as error:
             raise OutreachProviderError(
-                "Ollama returned outreach content in an unexpected format."
+                f"{self.provider_config.display_name} returned outreach content in an unexpected format."
             ) from error
         if request.draft_type == "email" and not result.subject:
             raise OutreachProviderError(
-                "Ollama did not provide an email subject. Please regenerate the draft."
+                f"{self.provider_config.display_name} did not provide an email subject. "
+                "Please regenerate the draft."
             )
         if request.draft_type == "message" and result.subject:
             return result.model_copy(update={"subject": None})
@@ -237,3 +244,7 @@ class OllamaOutreachProvider:
                 "If so, what would be most useful to cover?"
             )
         )
+
+
+class OllamaOutreachProvider(ConfiguredOutreachProvider):
+    pass

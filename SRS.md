@@ -36,7 +36,7 @@ This SRS records the agreed project scope and provides a basis for API design, i
 - **User interface:** Streamlit dashboard.
 - **API:** Python FastAPI service with Pydantic request/response validation.
 - **Persistence:** SQLAlchemy ORM and Alembic migrations; SQLite for local development and PostgreSQL for production, following the selected training-guide baseline.
-- **AI service:** Local Ollama API, with the model selected through configuration (`OLLAMA_MODEL`, default `llama3.2:latest`). No hosted AI API key is required.
+- **AI service:** Local Ollama is the no-configuration default (`OLLAMA_MODEL`, default `llama3.2:latest`). `AI_PROVIDER_ORDER` may opt in to Google AI and/or xAI as ordered hosted fallbacks; configured hosted providers receive lead details or transcripts used in the request.
 
 The application must not be exposed to the public internet with real contact data until authentication, authorization, deployment security, and operational controls are implemented.
 

@@ -37,7 +37,7 @@ def test_ollama_outreach_provider_parses_a_personalized_email() -> None:
         pain_points=["Manual reporting"],
     )
 
-    with patch("api.outreach.requests.post", return_value=response) as post:
+    with patch("api.model_provider.requests.post", return_value=response) as post:
         result = provider.generate(lead, request)
 
     assert result.subject == "A reporting idea"
@@ -76,7 +76,7 @@ def test_ollama_outreach_provider_surfaces_unavailable_service() -> None:
 
     with (
         patch(
-            "api.outreach.requests.post",
+            "api.model_provider.requests.post",
             side_effect=requests.ConnectionError("connection refused"),
         ),
         pytest.raises(OutreachProviderError, match="Start Ollama"),
@@ -96,7 +96,7 @@ def test_ollama_outreach_provider_rejects_missing_email_subject() -> None:
     )
 
     with (
-        patch("api.outreach.requests.post", return_value=response),
+        patch("api.model_provider.requests.post", return_value=response),
         pytest.raises(OutreachProviderError, match="email subject"),
     ):
         provider.generate(lead, request)
@@ -121,7 +121,7 @@ def test_ollama_outreach_provider_uses_neutral_template_without_pain_points(
         goal="Start a relevant sales conversation",
     )
 
-    with patch("api.outreach.requests.post") as post:
+    with patch("api.model_provider.requests.post") as post:
         result = provider.generate(lead, request)
 
     assert result.subject == expected_subject
