@@ -1052,6 +1052,101 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
 .sg-state-neutral { color: var(--sg-badge-zinc-ink); background: var(--sg-badge-zinc-bg); border-color: var(--sg-badge-zinc-border); }
 .sg-state-neutral .sg-state-dot { background: var(--sg-ink-subtle); }
 
+.sg-auth-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    max-width: 520px;
+    margin: 5rem auto 1.1rem;
+}
+
+.sg-auth-logo {
+    width: 3rem;
+    height: 3rem;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #10b981 0%, #34d399 52%, #38bdf8 100%);
+    box-shadow: 0 4px 18px rgba(16, 185, 129, 0.3);
+    color: #003824;
+    font-family: var(--sg-font-display);
+    font-size: 1.1rem;
+    font-weight: 800;
+}
+
+.sg-auth-brand-name {
+    color: var(--sg-ink);
+    font-family: var(--sg-font-display);
+    font-size: 1.2rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}
+
+.sg-auth-brand-tagline {
+    color: var(--sg-primary);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.sg-auth-title {
+    max-width: 520px;
+    margin: 0 auto 0.4rem !important;
+    font-size: 2rem !important;
+    line-height: 1.15 !important;
+}
+
+.sg-auth-subtitle {
+    max-width: 520px;
+    margin: 0 auto 1.1rem;
+    color: var(--sg-ink-muted);
+    line-height: 1.5;
+}
+
+.sg-auth-panel-marker {
+    display: none;
+}
+
+div[data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .sg-auth-panel-marker) {
+    width: 100%;
+    max-width: 520px;
+    margin-inline: auto;
+    background: var(--sg-surface) !important;
+    background-image: none !important;
+    border: 1px solid var(--sg-hairline-strong) !important;
+    border-radius: 20px !important;
+    box-shadow: 0 18px 48px rgba(15, 23, 42, 0.12) !important;
+}
+
+div[data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .sg-auth-panel-marker) {
+    padding: clamp(1rem, 3vw, 1.45rem) !important;
+}
+
+div[data-testid="stColumn"]:has(.sg-auth-panel-marker)
+    [data-testid="stForm"] {
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+div[data-testid="stColumn"]:has(.sg-auth-panel-marker)
+    [data-testid="stTabs"] [role="tab"] {
+    font-weight: 600 !important;
+}
+
+div[data-testid="stColumn"]:has(.sg-auth-panel-marker)
+    [data-testid="stTabs"] [role="tab"][aria-selected="true"] {
+    color: var(--sg-primary-hover) !important;
+}
+
+@media (max-width: 768px) {
+    .sg-auth-brand { margin-top: 1.25rem; }
+    .sg-auth-title { font-size: 1.7rem !important; }
+}
+
 .sg-prio-badge {
     display: inline-flex;
     align-items: center;

@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from api.auth import require_authenticated_user
 from api.conversations import (
     ConversationContent,
     ConversationProviderConfigurationError,
@@ -13,7 +14,7 @@ from api.deps import ApiError, SessionDependency, _database_failure, logger
 from api.schemas import ConversationSummaryOut, ConversationSummaryRequest
 from db.models import ConversationSummary, Lead
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_authenticated_user)])
 
 
 @router.post(

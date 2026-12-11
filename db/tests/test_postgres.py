@@ -10,6 +10,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from api.analysis import AnalysisContent
+from api.auth import require_authenticated_user
 from db.database import create_database_engine
 from db.models import CompanyInsight, ImportBatch, Lead, LeadScore
 from main import create_app
@@ -34,12 +35,12 @@ def postgres_client() -> Iterator[tuple[TestClient, str, str, str]]:
     lead_company = f"Postgres API Lead {token}"
     csv_company = f"Postgres CSV Lead {token}"
     rejected_filename = f"postgres-rejected-{token}.csv"
-    client = TestClient(
-        create_app(
-            engine=engine,
-            analysis_provider=PostgresTestAnalysisProvider(),
-        )
+    app = create_app(
+        engine=engine,
+        analysis_provider=PostgresTestAnalysisProvider(),
     )
+    app.dependency_overrides[require_authenticated_user] = lambda: None
+    client = TestClient(app)
     try:
         yield client, token, lead_company, csv_company
     finally:

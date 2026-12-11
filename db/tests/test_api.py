@@ -14,6 +14,7 @@ from api.analysis import (
     ProviderConfigurationError,
 )
 from api.outreach import OutreachContent, OutreachProviderError
+from api.auth import require_authenticated_user
 from db.database import create_database_engine
 from db.models import (
     Activity,
@@ -77,6 +78,7 @@ def client() -> Iterator[TestClient]:
     )
     Base.metadata.create_all(engine)
     app = create_app(engine=engine, analysis_provider=StubAnalysisProvider())
+    app.dependency_overrides[require_authenticated_user] = lambda: None
     with TestClient(app) as test_client:
         yield test_client
     engine.dispose()

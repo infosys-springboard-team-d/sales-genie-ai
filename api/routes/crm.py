@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy import String, cast, literal, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from api.auth import require_authenticated_user
 from api.crm import CrmProviderConfigurationError, CrmProviderError
 from api.deps import ApiError, SessionDependency, _database_failure, logger
 from api.schemas import (
@@ -17,7 +18,7 @@ from api.schemas import (
 )
 from db.models import Activity, ConversationSummary, CrmSyncLog, Lead
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_authenticated_user)])
 
 
 @router.get("/api/v1/crm/mappings")

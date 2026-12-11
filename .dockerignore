@@ -16,5 +16,8 @@ __pycache__
 ppt/
 reports/
 resource/
+!resource/
+!resource/milestone_3_sample_transcripts.json
 tools/
-**/tests/
+!tools/
+!tools/create_admin.py

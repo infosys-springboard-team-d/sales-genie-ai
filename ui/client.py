@@ -26,13 +26,20 @@ def api_request(
     path: str,
     *,
     timeout: int = REQUEST_TIMEOUT,
+    headers: dict[str, str] | None = None,
     **kwargs: object,
 ) -> dict | list:
+    request_headers = dict(headers or {})
+    access_token = st.session_state.get("auth_token")
+    if isinstance(access_token, str):
+        request_headers["Authorization"] = f"Bearer {access_token}"
+
     try:
         response = requests.request(
             method,
             f"{API_BASE_URL}{path}",
             timeout=timeout,
+            headers=request_headers,
             **kwargs,
         )
     except requests.Timeout as error:

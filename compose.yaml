@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-salesgenie}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your local .env}
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - salesgenie-postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -32,7 +32,7 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8001:8000"
+      - "127.0.0.1:${BACKEND_HOST_PORT:-8001}:8000"
     healthcheck:
       test:
         - CMD
@@ -52,6 +52,7 @@ services:
     environment:
       API_BASE_URL: http://backend:8000
       API_DOCS_URL: http://127.0.0.1:8001
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
     depends_on:
       backend:
         condition: service_healthy
@@ -67,6 +68,20 @@ services:
       timeout: 3s
       retries: 5
       start_period: 30s
+
+  locust:
+    profiles: ["load"]
+    build:
+      context: .
+      dockerfile: docker/load.Dockerfile
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      LOCUST_USER_EMAIL: ${LOCUST_USER_EMAIL:-}
+      LOCUST_USER_PASSWORD: ${LOCUST_USER_PASSWORD:-}
+    volumes:
+      - ./reports/load-tests:/results
 
 volumes:
   salesgenie-postgres-data:

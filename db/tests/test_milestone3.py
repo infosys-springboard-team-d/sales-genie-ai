@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from api.conversations import ConversationContent, ConversationProviderError
+from api.auth import require_authenticated_user
 from api.crm import HubSpotCrmProvider, SalesforceCrmProvider
 from api.schemas import ConversationSummaryRequest
 from db.database import create_database_engine
@@ -97,6 +98,7 @@ def client() -> Iterator[TestClient]:
         conversation_provider=StubConversationProvider(),
         crm_providers={"salesforce": crm_provider, "hubspot": crm_provider},
     )
+    app.dependency_overrides[require_authenticated_user] = lambda: None
     with TestClient(app) as test_client:
         yield test_client
     engine.dispose()

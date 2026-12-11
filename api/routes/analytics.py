@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from api.auth import require_authenticated_user
 from api.analytics import compute_analytics_summary
 from api.deps import SessionDependency, _database_failure
 from api.schemas import (
@@ -14,7 +15,7 @@ from api.schemas import (
 )
 from db.models import SalesAnalytics
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_authenticated_user)])
 
 
 @router.get(

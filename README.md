@@ -1,4 +1,4 @@
-﻿# SalesGenie AI — Project Guide
+# SalesGenie AI — Project Guide
 
 This is the single Markdown guide for the SalesGenie project. Requirements, API behavior, setup, database notes, milestone evidence, evaluation guidance, and backlogs are consolidated below. Keep future project documentation in this file rather than creating separate Markdown files.
 
@@ -165,6 +165,45 @@ python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8501
 Open the UI at <http://127.0.0.1:8501> and API documentation at
 <http://127.0.0.1:8000/docs>. For PostgreSQL setup and detailed API behavior,
 see the project setup and API contract documents in the team's source materials.
+
+## User accounts and administrator approval
+
+See [Authentication system report](docs/authentication.md) for the complete
+implementation, database, migration, persistence, and administrator setup details.
+
+After applying migrations, create the first administrator interactively:
+
+```sh
+python -m alembic upgrade head
+python -m tools.create_admin
+```
+
+For Docker Compose, run `docker compose exec backend python -m tools.create_admin`
+after the stack starts. With Podman Compose, use
+`podman-compose exec backend python -m tools.create_admin`. The CLI asks for
+the email and password; it does not install a default account or password.
+New users can then request access from the Streamlit sign-in screen. They
+remain pending until an administrator approves them in **Access Requests**.
+Approved users share the same team sales workspace; the API enforces sign-in
+and administrator permissions.
+
+Sessions expire after 12 hours. Logging out revokes the active session. Keep
+the app on localhost or behind HTTPS. Before exposing it to a wider network,
+add deployment-specific controls such as login rate limiting, email
+verification, and managed secret handling.
+
+After pulling or making code changes, rebuild and recreate the app containers
+so they use the updated image:
+
+```sh
+docker compose up -d --build backend frontend
+```
+
+With Podman Compose:
+
+```sh
+podman-compose up -d --build backend frontend
+```
 
 ## Run the full stack with Docker Compose
 
@@ -1665,8 +1704,9 @@ operation has an inspectable result and safe sync log.
   `Task`; HubSpot maps leads to `Contact` and activities to `Task`.
 - The app never creates CRM deals/opportunities. Stage updates target an
   existing deal ID only when the corresponding JSON mapping is configured.
-- The app has no authentication. Keep it bound to localhost and use synthetic
-  or explicitly approved data.
+- Email/password authentication and administrator approval are implemented.
+  Keep the app bound to localhost and use synthetic or explicitly approved
+  data until deployment security is reviewed.
 - Milestone 2's historical score remains at 76% on its already-evaluated
   chronological holdout. Do not tune against that consumed holdout or claim
   the 85% target as met; the new evaluation requires approved eligible data and

@@ -46,9 +46,17 @@ def _make_test_app():
 
 
 def _route_endpoint(app, path: str, method: str = "GET"):
-    for route in app.routes:
-        if getattr(route, "path", None) == path and method in getattr(route, "methods", set()):
-            return route.endpoint
+    for included_route in app.routes:
+        original_router = getattr(included_route, "original_router", None)
+        candidates = (
+            original_router.routes if original_router is not None else (included_route,)
+        )
+        for route in candidates:
+            if (
+                getattr(route, "path", None) == path
+                and method in getattr(route, "methods", set())
+            ):
+                return route.endpoint
     raise AssertionError(f"Route {method} {path} not found")
 
 

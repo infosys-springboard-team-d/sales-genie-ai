@@ -5,11 +5,12 @@ import io
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import APIRouter, File, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from pydantic import ValidationError
 from sqlalchemy import String, cast, func, literal, or_, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
+from api.auth import require_authenticated_user
 from api.analysis import (
     AnalysisContent,
     AnalysisProviderError,
@@ -54,12 +55,7 @@ from db.models import (
     LeadScore,
 )
 
-router = APIRouter()
-
-
-@router.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+router = APIRouter(dependencies=[Depends(require_authenticated_user)])
 
 @router.post("/api/v1/leads", response_model=LeadOut, status_code=201)
 def create_lead(payload: LeadCreate, session: SessionDependency) -> LeadOut:

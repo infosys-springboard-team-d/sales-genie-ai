@@ -1,12 +1,13 @@
 COMPOSE ?= docker compose
 
 .DEFAULT_GOAL := help
-.PHONY: help check-env build up down restart ps logs migrate test
+.PHONY: help check-env build up rebuild-up down restart ps logs migrate test
 
 help:
 	@printf "SalesGenie development commands:\n"
 	@printf "  make build    Build frontend and backend images\n"
-	@printf "  make up       Build and start the full stack\n"
+	@printf "  make up       Start the full stack (builds missing images)\n"
+	@printf "  make rebuild-up  Rebuild images and start the full stack\n"
 	@printf "  make down     Stop the stack (keeps database volume)\n"
 	@printf "  make restart  Restart all services\n"
 	@printf "  make ps       Show service status\n"
@@ -21,6 +22,9 @@ build: check-env
 	$(COMPOSE) build
 
 up: check-env
+	$(COMPOSE) up -d
+
+rebuild-up: check-env
 	$(COMPOSE) up --build -d
 
 down:

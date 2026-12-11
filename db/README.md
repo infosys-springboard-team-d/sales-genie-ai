@@ -19,6 +19,8 @@ See [ER_DIAGRAM.md](./ER_DIAGRAM.md) for the Mermaid entity-relationship diagram
 | `conversation_summaries` | Summary, key points, and action items |
 | `import_batches` | CSV import counters and row-level validation errors |
 | `agent_runs` | Workflow status and checkpoint reference, without prompts or secrets |
+| `users` | Normalized email, Argon2 password hash, role, and administrator review status |
+| `auth_sessions` | Hashed bearer tokens with expiration and revocation timestamps |
 
 Child records for insights, scores, drafts, and activities are deleted with a
 lead. Conversation summaries and agent-run metadata are retained with a null

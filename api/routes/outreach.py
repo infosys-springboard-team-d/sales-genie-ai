@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from api.auth import require_authenticated_user
 from api.deps import ApiError, SessionDependency, _database_failure, _outreach_output, logger
 from api.outreach import (
     OutreachContent,
@@ -17,7 +18,7 @@ from api.schemas import (
 )
 from db.models import Lead, OutreachDraft
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_authenticated_user)])
 
 
 @router.post(

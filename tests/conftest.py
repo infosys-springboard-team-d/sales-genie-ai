@@ -83,9 +83,15 @@ class MockCrmProvider:
 
 
 def route_endpoint(app, path: str, method: str = "GET"):
-    for route in app.routes:
-        if getattr(route, "path", None) == path and method in getattr(route, "methods", set()):
-            return route.endpoint
+    for included_route in app.routes:
+        routes = getattr(included_route, "original_router", None)
+        candidates = routes.routes if routes is not None else (included_route,)
+        for route in candidates:
+            if (
+                getattr(route, "path", None) == path
+                and method in getattr(route, "methods", set())
+            ):
+                return route.endpoint
     raise AssertionError(f"Route {method} {path} not found")
 
 

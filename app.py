@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import os
+from datetime import datetime, timezone
+
+import extra_streamlit_components as stx
 import streamlit as st
 
-from ui.client import API_DOCS_URL, ApiRequestError, api_request
+from ui.client import API_DOCS_URL, ApiRequestError, api_request, show_api_error
+from ui.pages.admin import render_access_requests
 from ui.pages.conversations import render_conversations
 from ui.pages.dashboard import render_dashboard
 from ui.pages.leads import render_add_lead, render_import, render_leads
@@ -17,6 +22,12 @@ _NAV_ITEMS: list[tuple[str, str]] = [
     ("Outreach", ":material/send:"),
     ("Conversations", ":material/forum:"),
 ]
+_AUTH_COOKIE_NAME = "salesgenie_access_token"
+_AUTH_COOKIE_SECURE = os.getenv("AUTH_COOKIE_SECURE", "false").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+}
 
 
 def _check_api_online() -> bool:
@@ -27,7 +38,27 @@ def _check_api_online() -> bool:
         return False
 
 
-def _render_top_navbar(current_page: str, theme: str, api_online: bool) -> None:
+def _restore_auth_token(cookie_manager: stx.CookieManager) -> None:
+    if isinstance(st.session_state.get("auth_token"), str):
+        return
+    cookie_token = cookie_manager.get(_AUTH_COOKIE_NAME)
+    if isinstance(cookie_token, str) and cookie_token:
+        st.session_state["auth_token"] = cookie_token
+
+
+def _clear_auth_token(cookie_manager: stx.CookieManager) -> None:
+    if cookie_manager.get(_AUTH_COOKIE_NAME):
+        cookie_manager.delete(_AUTH_COOKIE_NAME, key="delete_auth_token")
+    st.session_state.pop("auth_token", None)
+
+
+def _render_top_navbar(
+    current_page: str,
+    theme: str,
+    api_online: bool,
+    current_user: dict,
+    cookie_manager: stx.CookieManager,
+) -> None:
     api_label = "API Connected" if api_online else "API Unreachable"
     pill_cls = "sg-sidebar-api-ok" if api_online else "sg-sidebar-api-err"
     shield_svg = (
@@ -90,6 +121,37 @@ def _render_top_navbar(current_page: str, theme: str, api_online: bool) -> None:
                     st.session_state["navigation"] = label
                     st.rerun()
 
+        if current_user["role"] == "admin":
+            is_active = current_page == "Access Requests"
+            if st.button(
+                "Access Requests",
+                key="nav_Access Requests",
+                icon=":material/how_to_reg:",
+                type="secondary" if is_active else "tertiary",
+                use_container_width=True,
+            ):
+                if not is_active:
+                    st.session_state["navigation"] = "Access Requests"
+                    st.rerun()
+
+        st.markdown(
+            '<div style="border-top:1px solid var(--sg-hairline);margin:0.85rem 0 0.7rem 0;"></div>',
+            unsafe_allow_html=True,
+        )
+        st.caption(f"Signed in as {current_user['email']}")
+        if st.button("Log out", key="auth_logout", use_container_width=True):
+            try:
+                api_request("POST", "/api/v1/auth/logout")
+            except ApiRequestError as error:
+                st.session_state["logout_warning"] = (
+                    "The server session could not be revoked: " + str(error)
+                )
+            else:
+                st.session_state.pop("logout_warning", None)
+            _clear_auth_token(cookie_manager)
+            st.session_state.pop("navigation", None)
+            st.rerun()
+
         st.markdown(
             f"""
             <div style="border-top:1px solid var(--sg-hairline);margin:1.15rem 0 0.25rem 0;padding-top:0.95rem;">
@@ -126,6 +188,115 @@ def _render_top_navbar(current_page: str, theme: str, api_online: bool) -> None:
     st.markdown('<div class="sg-navbar-sep"></div>', unsafe_allow_html=True)
 
 
+def _render_auth_page(cookie_manager: stx.CookieManager) -> None:
+    _left, center, _right = st.columns([1, 2, 1], gap="large")
+    with center:
+        st.markdown(
+            """
+            <div class="sg-auth-brand">
+                <div class="sg-auth-logo">SG</div>
+                <div>
+                    <div class="sg-auth-brand-name">SalesGenie AI</div>
+                    <div class="sg-auth-brand-tagline">Revenue Intelligence</div>
+                </div>
+            </div>
+            <h1 class="sg-auth-title">Welcome back</h1>
+            <p class="sg-auth-subtitle">Sign in to your workspace to continue.</p>
+            """,
+            unsafe_allow_html=True,
+        )
+        with st.container(border=True):
+            st.markdown(
+                '<div class="sg-auth-panel-marker" aria-hidden="true"></div>',
+                unsafe_allow_html=True,
+            )
+            sign_in_tab, access_tab = st.tabs(["Sign in", "Request access"])
+            with sign_in_tab:
+                with st.form("login_form"):
+                    email = st.text_input(
+                        "Work email", autocomplete="email", placeholder="you@company.com"
+                    )
+                    password = st.text_input(
+                        "Password",
+                        type="password",
+                        autocomplete="current-password",
+                        placeholder="Enter your password",
+                    )
+                    submitted = st.form_submit_button(
+                        "Sign in", type="primary", use_container_width=True
+                    )
+                if submitted:
+                    try:
+                        result = api_request(
+                            "POST",
+                            "/api/v1/auth/login",
+                            json={"email": email, "password": password},
+                        )
+                    except ApiRequestError as error:
+                        show_api_error(error)
+                    else:
+                        if (
+                            not isinstance(result, dict)
+                            or not isinstance(result.get("access_token"), str)
+                            or not isinstance(result.get("expires_at"), str)
+                        ):
+                            st.error("The API returned an unexpected login response.")
+                            return
+                        try:
+                            expires_at = datetime.fromisoformat(
+                                result["expires_at"].replace("Z", "+00:00")
+                            )
+                        except ValueError:
+                            st.error("The API returned an invalid session expiry.")
+                            return
+                        if expires_at.tzinfo is None:
+                            expires_at = expires_at.replace(tzinfo=timezone.utc)
+                        access_token = result["access_token"]
+                        cookie_manager.set(
+                            _AUTH_COOKIE_NAME,
+                            access_token,
+                            key="set_auth_token",
+                            path="/",
+                            expires_at=expires_at,
+                            secure=_AUTH_COOKIE_SECURE,
+                            same_site="strict",
+                        )
+                        st.session_state["auth_token"] = access_token
+                        st.session_state["navigation"] = "Dashboard"
+                        st.rerun()
+            with access_tab:
+                with st.form("signup_form"):
+                    email = st.text_input(
+                        "Work email", autocomplete="email", placeholder="you@company.com"
+                    )
+                    password = st.text_input(
+                        "Password",
+                        type="password",
+                        autocomplete="new-password",
+                        placeholder="At least 12 characters",
+                        help="Use at least 12 characters.",
+                    )
+                    submitted = st.form_submit_button(
+                        "Request access", type="primary", use_container_width=True
+                    )
+                if submitted:
+                    try:
+                        result = api_request(
+                            "POST",
+                            "/api/v1/auth/signup",
+                            json={"email": email, "password": password},
+                        )
+                    except ApiRequestError as error:
+                        show_api_error(error)
+                    else:
+                        if isinstance(result, dict) and isinstance(
+                            result.get("message"), str
+                        ):
+                            st.success(result["message"])
+                        else:
+                            st.error("The API returned an unexpected signup response.")
+
+
 def main() -> None:
     st.set_page_config(
         page_title="SalesGenie AI",
@@ -133,20 +304,51 @@ def main() -> None:
         layout="wide",
         initial_sidebar_state="expanded",
     )
+    cookie_manager = stx.CookieManager(key="auth_cookie_manager")
     if "ui_theme" not in st.session_state:
         qp_theme = st.query_params.get("theme", "light")
         st.session_state["ui_theme"] = "dark" if qp_theme == "dark" else "light"
     theme = st.session_state["ui_theme"]
     st.markdown(load_app_css(theme), unsafe_allow_html=True)
 
+    _restore_auth_token(cookie_manager)
+    current_user = None
+    if isinstance(st.session_state.get("auth_token"), str):
+        try:
+            response = api_request("GET", "/api/v1/auth/me")
+        except ApiRequestError as error:
+            if error.code == "AUTHENTICATION_REQUIRED":
+                _clear_auth_token(cookie_manager)
+            else:
+                show_api_error(error)
+                return
+        else:
+            if not isinstance(response, dict):
+                st.error("The API returned an unexpected account response.")
+                return
+            current_user = response
+    if current_user is None:
+        _render_auth_page(cookie_manager)
+        if "logout_warning" in st.session_state:
+            st.warning(st.session_state.pop("logout_warning"))
+        return
+
     if "_pending_navigation" in st.session_state:
         st.session_state["navigation"] = st.session_state.pop("_pending_navigation")
-    if "navigation" not in st.session_state:
+    if (
+        "navigation" not in st.session_state
+        or (
+            st.session_state["navigation"] == "Access Requests"
+            and current_user["role"] != "admin"
+        )
+    ):
         st.session_state["navigation"] = "Dashboard"
 
     current_page = st.session_state["navigation"]
     api_online = _check_api_online()
-    _render_top_navbar(current_page, theme, api_online)
+    _render_top_navbar(
+        current_page, theme, api_online, current_user, cookie_manager
+    )
 
     if current_page == "Dashboard":
         render_dashboard()
@@ -158,6 +360,8 @@ def main() -> None:
         render_import()
     elif current_page == "Outreach":
         render_outreach()
+    elif current_page == "Access Requests" and current_user["role"] == "admin":
+        render_access_requests()
     else:
         render_conversations()
 

@@ -27,6 +27,8 @@ EXPECTED_TABLES = {
     "import_batches",
     "agent_runs",
     "sales_analytics",
+    "users",
+    "auth_sessions",
 }
 
 
@@ -50,7 +52,7 @@ class DatabaseMigrationTests(unittest.TestCase):
             os.environ["DATABASE_URL"] = self.previous_database_url
         self.temp_dir.cleanup()
 
-    def test_migration_creates_the_nine_tables(self) -> None:
+    def test_migration_creates_all_application_tables(self) -> None:
         tables = set(inspect(self.engine).get_table_names()) - {"alembic_version"}
         self.assertEqual(tables, EXPECTED_TABLES)
 

@@ -13,6 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
 from api.ai_provider_factory import build_ai_provider_cascades
+from api.auth import admin_router, router as auth_router
 from api.analysis import AnalysisProvider
 from api.conversations import ConversationProvider
 from api.crm import CrmSyncProvider, HubSpotCrmProvider, SalesforceCrmProvider
@@ -97,6 +98,10 @@ def create_app(
         }
     )
 
+    @app.get("/health", tags=["health"])
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
     @app.exception_handler(ApiError)
     async def handle_api_error(_request: Request, error: ApiError) -> JSONResponse:
         return JSONResponse(
@@ -127,6 +132,8 @@ def create_app(
             and (
                 request.url.path.endswith("/analysis")
                 or request.url.path.endswith("/conversation-summaries")
+                or request.url.path
+                in {"/api/v1/auth/signup", "/api/v1/auth/login"}
             )
             else 400
         )
@@ -171,6 +178,7 @@ def create_app(
             },
         )
 
+    app.include_router(auth_router)
     for router in (
         leads_router,
         conversations_router,
@@ -178,7 +186,8 @@ def create_app(
         outreach_router,
         analytics_router,
     ):
-        app.router.routes.extend(router.routes)
+        app.include_router(router)
+    app.include_router(admin_router)
 
     return app
 
