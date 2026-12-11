@@ -189,112 +189,109 @@ def _render_top_navbar(
 
 
 def _render_auth_page(cookie_manager: stx.CookieManager) -> None:
-    _left, center, _right = st.columns([1, 2, 1], gap="large")
-    with center:
+    with st.container(border=False):
+        st.markdown(
+            '<div class="sg-auth-panel-marker" aria-hidden="true"></div>',
+            unsafe_allow_html=True,
+        )
         st.markdown(
             """
-            <div class="sg-auth-brand">
-                <div class="sg-auth-logo">SG</div>
-                <div>
-                    <div class="sg-auth-brand-name">SalesGenie AI</div>
-                    <div class="sg-auth-brand-tagline">Revenue Intelligence</div>
+            <div class="sg-auth-center-hdr">
+                <div class="sg-auth-brand-row">
+                    <div class="sg-auth-logo">SG</div>
+                    <span class="sg-auth-brand-text">salesgenie</span>
                 </div>
+                <h1 class="sg-auth-title">Welcome Back.</h1>
+                <p class="sg-auth-subtitle">Unleash AI-powered revenue intelligence right now.</p>
             </div>
-            <h1 class="sg-auth-title">Welcome back</h1>
-            <p class="sg-auth-subtitle">Sign in to your workspace to continue.</p>
             """,
             unsafe_allow_html=True,
         )
-        with st.container(border=True):
-            st.markdown(
-                '<div class="sg-auth-panel-marker" aria-hidden="true"></div>',
-                unsafe_allow_html=True,
-            )
-            sign_in_tab, access_tab = st.tabs(["Sign in", "Request access"])
-            with sign_in_tab:
-                with st.form("login_form"):
-                    email = st.text_input(
-                        "Work email", autocomplete="email", placeholder="you@company.com"
+        sign_in_tab, access_tab = st.tabs(["Sign in", "Request access"])
+        with sign_in_tab:
+            with st.form("login_form"):
+                email = st.text_input(
+                    "Work email", autocomplete="email", placeholder="you@company.com"
+                )
+                password = st.text_input(
+                    "Password",
+                    type="password",
+                    autocomplete="current-password",
+                    placeholder="Enter your password",
+                )
+                submitted = st.form_submit_button(
+                    "Sign in", type="primary", use_container_width=True
+                )
+            if submitted:
+                try:
+                    result = api_request(
+                        "POST",
+                        "/api/v1/auth/login",
+                        json={"email": email, "password": password},
                     )
-                    password = st.text_input(
-                        "Password",
-                        type="password",
-                        autocomplete="current-password",
-                        placeholder="Enter your password",
-                    )
-                    submitted = st.form_submit_button(
-                        "Sign in", type="primary", use_container_width=True
-                    )
-                if submitted:
+                except ApiRequestError as error:
+                    show_api_error(error)
+                else:
+                    if (
+                        not isinstance(result, dict)
+                        or not isinstance(result.get("access_token"), str)
+                        or not isinstance(result.get("expires_at"), str)
+                    ):
+                        st.error("The API returned an unexpected login response.")
+                        return
                     try:
-                        result = api_request(
-                            "POST",
-                            "/api/v1/auth/login",
-                            json={"email": email, "password": password},
+                        expires_at = datetime.fromisoformat(
+                            result["expires_at"].replace("Z", "+00:00")
                         )
-                    except ApiRequestError as error:
-                        show_api_error(error)
+                    except ValueError:
+                        st.error("The API returned an invalid session expiry.")
+                        return
+                    if expires_at.tzinfo is None:
+                        expires_at = expires_at.replace(tzinfo=timezone.utc)
+                    access_token = result["access_token"]
+                    cookie_manager.set(
+                        _AUTH_COOKIE_NAME,
+                        access_token,
+                        key="set_auth_token",
+                        path="/",
+                        expires_at=expires_at,
+                        secure=_AUTH_COOKIE_SECURE,
+                        same_site="strict",
+                    )
+                    st.session_state["auth_token"] = access_token
+                    st.session_state["navigation"] = "Dashboard"
+                    st.rerun()
+        with access_tab:
+            with st.form("signup_form"):
+                email = st.text_input(
+                    "Work email", autocomplete="email", placeholder="you@company.com"
+                )
+                password = st.text_input(
+                    "Password",
+                    type="password",
+                    autocomplete="new-password",
+                    placeholder="At least 12 characters",
+                    help="Use at least 12 characters.",
+                )
+                submitted = st.form_submit_button(
+                    "Request access", type="primary", use_container_width=True
+                )
+            if submitted:
+                try:
+                    result = api_request(
+                        "POST",
+                        "/api/v1/auth/signup",
+                        json={"email": email, "password": password},
+                    )
+                except ApiRequestError as error:
+                    show_api_error(error)
+                else:
+                    if isinstance(result, dict) and isinstance(
+                        result.get("message"), str
+                    ):
+                        st.success(result["message"])
                     else:
-                        if (
-                            not isinstance(result, dict)
-                            or not isinstance(result.get("access_token"), str)
-                            or not isinstance(result.get("expires_at"), str)
-                        ):
-                            st.error("The API returned an unexpected login response.")
-                            return
-                        try:
-                            expires_at = datetime.fromisoformat(
-                                result["expires_at"].replace("Z", "+00:00")
-                            )
-                        except ValueError:
-                            st.error("The API returned an invalid session expiry.")
-                            return
-                        if expires_at.tzinfo is None:
-                            expires_at = expires_at.replace(tzinfo=timezone.utc)
-                        access_token = result["access_token"]
-                        cookie_manager.set(
-                            _AUTH_COOKIE_NAME,
-                            access_token,
-                            key="set_auth_token",
-                            path="/",
-                            expires_at=expires_at,
-                            secure=_AUTH_COOKIE_SECURE,
-                            same_site="strict",
-                        )
-                        st.session_state["auth_token"] = access_token
-                        st.session_state["navigation"] = "Dashboard"
-                        st.rerun()
-            with access_tab:
-                with st.form("signup_form"):
-                    email = st.text_input(
-                        "Work email", autocomplete="email", placeholder="you@company.com"
-                    )
-                    password = st.text_input(
-                        "Password",
-                        type="password",
-                        autocomplete="new-password",
-                        placeholder="At least 12 characters",
-                        help="Use at least 12 characters.",
-                    )
-                    submitted = st.form_submit_button(
-                        "Request access", type="primary", use_container_width=True
-                    )
-                if submitted:
-                    try:
-                        result = api_request(
-                            "POST",
-                            "/api/v1/auth/signup",
-                            json={"email": email, "password": password},
-                        )
-                    except ApiRequestError as error:
-                        show_api_error(error)
-                    else:
-                        if isinstance(result, dict) and isinstance(
-                            result.get("message"), str
-                        ):
-                            st.success(result["message"])
-                        else:
-                            st.error("The API returned an unexpected signup response.")
+                        st.error("The API returned an unexpected signup response.")
 
 
 def main() -> None:
