@@ -23,6 +23,7 @@ target_metadata = Base.metadata
 NORMALIZED_LEAD_INDEXES = {
     "uq_leads_email_normalized",
     "uq_leads_company_contact_without_email",
+    "uq_users_email_normalized",
 }
 
 
