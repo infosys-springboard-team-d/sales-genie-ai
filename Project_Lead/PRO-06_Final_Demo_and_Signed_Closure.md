@@ -44,8 +44,6 @@ By signing below, Team-D confirms that all planned Milestones (`M1`–`M4`), Aut
 | **AI/ML Engineer** | **RAGHAVI NANDANA Y** | **Verified** | 2026-12-15 | *RAGHAVI NANDANA Y* |
 | **Frontend Developer** | **PRIYADARSHINI J** | **Verified** | 2026-12-15 | *PRIYADARSHINI J* |
 | **QA / Test Engineer** | **Ekansh Agnihotri** | **Verified** | 2026-12-15 | *Ekansh Agnihotri* |
-| **Infosys Springboard Mentor** | **JAYASRI V** | **Evaluation** | 2026-12-15 | *______________________* |
-
 ---
 
 ## 4. Tracker Entry (`PRO-06`)
