@@ -53,7 +53,7 @@ SalesGenie AI is a local-first, human-in-the-loop B2B sales workspace built with
 
 ## Documentation & Reports
 
-- **DevOps & Database Reports (`DEV-01` to `DEV-07`):** [`DEVOPS/`](DEVOPS/)
+- **DevOps & Database Reports (`DEV-01` to `DEV-07`):** [`TASKS/DEVOPS/`](TASKS/DEVOPS/)
 - **Authentication & RBAC Guide:** [`docs/authentication.md`](docs/authentication.md)
 - **Full Project Reference Guide:** [`reports/SalesGenie_Complete_Project_Guide.md`](reports/SalesGenie_Complete_Project_Guide.md)
 - **QA & Load Test Reports:** [`docs/`](docs/) & [`reports/load-tests/`](reports/load-tests/)
